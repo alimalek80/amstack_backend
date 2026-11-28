@@ -212,6 +212,49 @@ class TaskTests(PlannerTestCase):
         self.assertEqual(titles("?q=april"), ["April 1"])
         self.assertEqual(self.client.get(BASE + "tasks/?from=31-03-2026").status_code, 400)
 
+    @override_settings(PLANNER_TIME_ZONE="Europe/Istanbul")
+    def test_completed_date_filter_uses_istanbul_days(self):
+        def done(title, at):
+            return Task.objects.create(title=title, project=self.project, is_done=True, done_at=at)
+
+        done("Late on March 10", utc(2026, 3, 10, 20, 59))  # 23:59 Istanbul, March 10
+        done("Just after midnight", utc(2026, 3, 10, 21, 0))  # 00:00 Istanbul, March 11
+        done("March 12", utc(2026, 3, 12, 9))
+        # A done task with no completion time only shows up without a date filter.
+        Task.objects.create(title="Done, no time", project=self.project, is_done=True)
+        # Open tasks never match a completion filter.
+        Task.objects.create(title="Open", project=self.project, done_at=None)
+
+        def titles(q):
+            return sorted(t["title"] for t in self.client.get(BASE + "tasks/" + q).json())
+
+        self.assertEqual(titles("?done_from=2026-03-11&done_to=2026-03-11"), ["Just after midnight"])
+        self.assertEqual(titles("?done_from=2026-03-11"), ["Just after midnight", "March 12"])
+        self.assertEqual(titles("?done_to=2026-03-10"), ["Late on March 10"])
+        self.assertEqual(
+            titles(f"?done_from=2026-03-01&project={self.project.pk}"),
+            ["Just after midnight", "Late on March 10", "March 12"],
+        )
+        self.assertEqual(self.client.get(BASE + "tasks/?done_from=11-03-2026").status_code, 400)
+
+    def test_reopening_clears_the_completion_time(self):
+        self.patch(f"tasks/{self.task.pk}/", {"is_done": True})
+        self.task.refresh_from_db()
+        self.assertIsNotNone(self.task.done_at)
+        response = self.patch(f"tasks/{self.task.pk}/", {"is_done": False})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["is_done"])
+        self.assertIsNone(response.json()["done_at"])
+
+    def test_archived_project_and_its_tasks_can_be_read(self):
+        self.project.is_archived = True
+        self.project.save()
+        response = self.client.get(BASE + f"projects/{self.project.pk}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["is_archived"])
+        tasks = self.client.get(BASE + f"tasks/?project={self.project.pk}").json()
+        self.assertEqual([t["title"] for t in tasks], ["Build planner"])
+
     def test_assignee_suggestions(self):
         Task.objects.create(title="a", project=self.project, assignee="Mona")
         Task.objects.create(title="b", project=self.project, assignee="mona")

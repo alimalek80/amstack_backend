@@ -14,7 +14,7 @@ from apps.blog.views import DashboardMixin
 from . import services
 from .models import Project, SubProject, Task, TimeEntry
 from .serializers import ProjectSerializer, SubProjectSerializer, TaskSerializer, TimeEntrySerializer
-from .timeutils import local_today
+from .timeutils import day_bounds, local_today
 
 
 def _conflict(detail: str) -> Response:
@@ -101,6 +101,14 @@ class TaskViewSet(DashboardMixin, viewsets.ModelViewSet):
             qs = qs.filter(assignee__iexact=params["assignee"].strip())
         if params.get("done") in ("0", "1"):
             qs = qs.filter(is_done=params["done"] == "1")
+        # Completion date range, as planner-time-zone calendar days (inclusive). Implies done.
+        done_from, done_to = _parse_date(self.request, "done_from"), _parse_date(self.request, "done_to")
+        if done_from or done_to:
+            qs = qs.filter(is_done=True)
+        if done_from:
+            qs = qs.filter(done_at__gte=day_bounds(done_from)[0])
+        if done_to:
+            qs = qs.filter(done_at__lt=day_bounds(done_to)[1])
         if params.get("q"):
             q = params["q"].strip()
             qs = qs.filter(Q(title__icontains=q) | Q(notes__icontains=q))
