@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.portfolio",
     "apps.contact",
     "apps.blog",
+    "apps.planner",
 ]
 
 MIDDLEWARE = [
@@ -118,3 +119,6 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@localhost")
 CONTACT_NOTIFY_EMAIL = env("CONTACT_NOTIFY_EMAIL", default="")
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
 TELEGRAM_CHAT_ID = env("TELEGRAM_CHAT_ID", default="")
+
+# Planner: dates and times in the dashboard planner are shown in this time zone (datetimes are stored in UTC).
+PLANNER_TIME_ZONE = env("PLANNER_TIME_ZONE", default="Europe/Istanbul")
